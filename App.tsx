@@ -1,15 +1,16 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
-  SafeAreaView,
-  FlatList,
   View,
+  FlatList,
   Text,
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  KeyboardAvoidingView,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -159,6 +160,8 @@ function ChatScreen({ route, navigation }: { route: any; navigation: any }) {
   const { chat } = route.params;
   const [messages, setMessages] = useState<Message[]>(chat.messages);
   const [messageText, setMessageText] = useState('');
+  const flatListRef = useRef<FlatList<Message>>(null);
+  const insets = useSafeAreaInsets();
 
   const sendMessage = useCallback(() => {
     if (messageText.trim().length === 0) return;
@@ -191,17 +194,25 @@ function ChatScreen({ route, navigation }: { route: any; navigation: any }) {
   };
 
   return (
-    <GestureHandlerRootView style={styles.chatContainer}>
+    <SafeAreaView style={styles.chatContainer} edges={['right', 'left', 'bottom']}>
       <KeyboardAvoidingView
         style={styles.chatContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}
+      >
         <FlatList
+          ref={flatListRef}
           data={messages}
           renderItem={renderMessage}
           keyExtractor={item => item.id}
-          contentContainerStyle={styles.messagesList}
-          onContentSizeChange={() => {}}
+          contentContainerStyle={[styles.messagesList, { paddingBottom: 10 + insets.bottom }]}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => {
+            if (messages.length > 0) {
+              flatListRef.current?.scrollToEnd({ animated: true });
+            }
+          }}
         />
         <View style={styles.inputContainer}>
           <TextInput
@@ -212,6 +223,8 @@ function ChatScreen({ route, navigation }: { route: any; navigation: any }) {
             placeholderTextColor="#999"
             multiline
             maxLength={500}
+            blurOnSubmit={false}
+            onSubmitEditing={sendMessage}
           />
           <TouchableOpacity
             style={styles.sendButton}
@@ -221,7 +234,7 @@ function ChatScreen({ route, navigation }: { route: any; navigation: any }) {
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
-    </GestureHandlerRootView>
+    </SafeAreaView>
   );
 }
 
@@ -230,28 +243,32 @@ const Stack = createStackNavigator<RootStackParamList>();
 
 export default function App() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <NavigationContainer>
-        <Stack.Navigator
-          screenOptions={{
-            headerStyle: { backgroundColor: '#007AFF' },
-            headerTintColor: '#fff',
-            headerTitleStyle: { fontWeight: 'bold' },
-          }}>
-          <Stack.Screen
-            name="Chats"
-            component={ChatsScreen}
-            options={{ title: 'Чаты' }}
-          />
-          <Stack.Screen
-            name="Chat"
-            component={ChatScreen}
-            options={({ route }) => ({ title: (route?.params as { chat?: Chat })?.chat?.name ?? 'Чат' })}
-          />
-        </Stack.Navigator>
-      </NavigationContainer>
-      <StatusBar style="auto" />
-    </GestureHandlerRootView>
+    <SafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <NavigationContainer>
+          <Stack.Navigator
+            screenOptions={{
+              headerStyle: { backgroundColor: '#007AFF' },
+              headerTintColor: '#fff',
+              headerTitleStyle: { fontWeight: 'bold' },
+            }}>
+            <Stack.Screen
+              name="Chats"
+              component={ChatsScreen}
+              options={{ title: 'Чаты' }}
+            />
+            <Stack.Screen
+              name="Chat"
+              component={ChatScreen}
+              options={({ route }) => ({
+                title: (route?.params as { chat?: Chat })?.chat?.name ?? 'Чат',
+              })}
+            />
+          </Stack.Navigator>
+        </NavigationContainer>
+        <StatusBar style="auto" />
+      </GestureHandlerRootView>
+    </SafeAreaProvider>
   );
 }
 
@@ -363,7 +380,7 @@ const styles = StyleSheet.create({
   },
   inputContainer: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     padding: 12,
     backgroundColor: '#f5f5f5',
     borderTopWidth: 1,
