@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   FlatList,
@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, useFocusEffect } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
@@ -22,6 +22,7 @@ interface Message {
   text: string;
   sender: 'me' | 'other';
   timestamp: Date;
+  status?: 'sent' | 'delivered' | 'read';
 }
 
 interface Chat {
@@ -53,18 +54,21 @@ const initialChats: Chat[] = [
         text: 'Привет! Как дела?',
         sender: 'other',
         timestamp: new Date(Date.now() - 3600000),
+        status: 'read',
       },
       {
         id: 'm2',
         text: 'Отлично, спасибо!',
         sender: 'me',
         timestamp: new Date(Date.now() - 3500000),
+        status: 'read',
       },
       {
         id: 'm3',
         text: 'Давай встретимся сегодня?',
         sender: 'other',
         timestamp: new Date(Date.now() - 3400000),
+        status: 'read',
       },
     ],
   },
@@ -80,6 +84,7 @@ const initialChats: Chat[] = [
         text: 'Привет, можно скинуть отчет?',
         sender: 'other',
         timestamp: new Date(Date.now() - 7200000),
+        status: 'read',
       },
     ],
   },
@@ -95,12 +100,14 @@ const initialChats: Chat[] = [
         text: 'Коллеги, доброе утро!',
         sender: 'other',
         timestamp: new Date(Date.now() - 14400000),
+        status: 'read',
       },
       {
         id: 'm2',
         text: 'Встреча переносится на 15:00',
         sender: 'other',
         timestamp: new Date(Date.now() - 14300000),
+        status: 'read',
       },
     ],
   },
@@ -115,12 +122,25 @@ const formatTime = (date: Date): string => {
 
 // Экран списка чатов
 function ChatsScreen({ navigation }: { navigation: any }) {
-  const [chats] = useState<Chat[]>(initialChats);
+  const [chats, setChats] = useState<Chat[]>(initialChats);
+
+  // Сбросить непрочитанные при фокусе экрана
+  useFocusEffect(
+    useCallback(() => {
+      setChats(prev =>
+        prev.map(chat => ({ ...chat, unread: 0 }))
+      );
+    }, [])
+  );
+
+  const handleOpenChat = (chat: Chat) => {
+    navigation.navigate('Chat', { chat });
+  };
 
   const renderChatItem = ({ item }: { item: Chat }) => (
     <TouchableOpacity
       style={styles.chatItem}
-      onPress={() => navigation.navigate('Chat', { chat: item })}>
+      onPress={() => handleOpenChat(item)}>
       <View style={styles.avatarContainer}>
         <Text style={styles.avatarText}>{item.avatar}</Text>
       </View>
@@ -163,6 +183,18 @@ function ChatScreen({ route, navigation }: { route: any; navigation: any }) {
   const flatListRef = useRef<FlatList<Message>>(null);
   const insets = useSafeAreaInsets();
 
+  // Отметить сообщения как прочитанные при открытии чата
+  useEffect(() => {
+    const markAsRead = () => {
+      setMessages(prev =>
+        prev.map(msg =>
+          msg.sender === 'me' ? { ...msg, status: 'read' } : msg
+        )
+      );
+    };
+    markAsRead();
+  }, []);
+
   const sendMessage = useCallback(() => {
     if (messageText.trim().length === 0) return;
 
@@ -171,10 +203,28 @@ function ChatScreen({ route, navigation }: { route: any; navigation: any }) {
       text: messageText.trim(),
       sender: 'me',
       timestamp: new Date(),
+      status: 'sent',
     };
 
     setMessages(prev => [...prev, newMessage]);
     setMessageText('');
+
+    // Имитация обновления статуса сообщения
+    setTimeout(() => {
+      setMessages(prev =>
+        prev.map(msg =>
+          msg.id === newMessage.id ? { ...msg, status: 'delivered' } : msg
+        )
+      );
+    }, 500);
+
+    setTimeout(() => {
+      setMessages(prev =>
+        prev.map(msg =>
+          msg.id === newMessage.id ? { ...msg, status: 'read' } : msg
+        )
+      );
+    }, 1500);
   }, [messageText]);
 
   const renderMessage = ({ item }: { item: Message }) => {
@@ -185,9 +235,12 @@ function ChatScreen({ route, navigation }: { route: any; navigation: any }) {
           <Text style={[styles.messageText, isMe && styles.messageTextMe]}>
             {item.text}
           </Text>
-          <Text style={[styles.messageTime, isMe && styles.messageTimeMe]}>
-            {formatTime(item.timestamp)}
-          </Text>
+          <View style={[styles.messageFooter, isMe && styles.messageFooterMe]}>
+            <Text style={[styles.messageTime, isMe && styles.messageTimeMe]}>
+              {formatTime(item.timestamp)}
+            </Text>
+            {isMe && <MessageStatus status={item.status} />}
+          </View>
         </View>
       </View>
     );
@@ -236,6 +289,20 @@ function ChatScreen({ route, navigation }: { route: any; navigation: any }) {
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
+}
+
+// Компонент статуса сообщения (галочки)
+function MessageStatus({ status }: { status?: 'sent' | 'delivered' | 'read' }) {
+  if (status === 'sent') {
+    return <Text style={styles.messageStatus}>✓</Text>;
+  }
+  if (status === 'delivered') {
+    return <Text style={styles.messageStatus}>✓✓</Text>;
+  }
+  if (status === 'read') {
+    return <Text style={styles.messageStatusRead}>✓✓</Text>;
+  }
+  return null;
 }
 
 // Конфигурация навигации
@@ -377,6 +444,25 @@ const styles = StyleSheet.create({
   },
   messageTimeMe: {
     color: '#ccc',
+  },
+  messageFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  messageFooterMe: {
+    justifyContent: 'flex-end',
+    flexDirection: 'row-reverse',
+  },
+  messageStatus: {
+    fontSize: 11,
+    color: '#999',
+    marginLeft: 4,
+  },
+  messageStatusRead: {
+    fontSize: 11,
+    color: '#4FC3F7',
+    marginLeft: 4,
   },
   inputContainer: {
     flexDirection: 'row',
